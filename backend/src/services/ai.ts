@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import dotenv from 'dotenv';
+import axios from 'axios';
 
 dotenv.config();
 
@@ -7,6 +8,8 @@ export class AIService {
   private genAI: GoogleGenerativeAI | null;
   private model: any;
   private modelName: string;
+  private provider: 'gemini' | 'ollama';
+  private ollamaBaseUrl: string;
   private personality: {
     name: string;
     bio: string;
@@ -16,15 +19,17 @@ export class AIService {
 
   constructor() {
     const apiKey = process.env.GEMINI_API_KEY;
+    this.provider = process.env.AI_PROVIDER === 'ollama' ? 'ollama' : 'gemini';
+    this.ollamaBaseUrl = process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434';
     this.modelName = process.env.GEMINI_MODEL || 'gemini-3.0-flash-001';
     
-    if (!apiKey) {
+    if (!apiKey && this.provider === 'gemini') {
       console.warn('⚠️ Google Gemini API key not configured. AI responses will be disabled.');
       console.warn('   Get your API key from: https://aistudio.google.com/app/apikey');
       this.genAI = null;
       this.model = null;
     } else {
-      this.genAI = new GoogleGenerativeAI(apiKey);
+      this.genAI = new GoogleGenerativeAI(apiKey!);
       this.model = this.genAI.getGenerativeModel({ model: this.modelName });
       console.log(`✅ Google Gemini ${this.modelName} initialized successfully`);
     }
@@ -38,7 +43,7 @@ export class AIService {
   }
 
   async generateResponse(message: string, username: string): Promise<string | null> {
-    if (!this.model) {
+    if (this.provider === 'gemini' && !this.model) {
       return null;
     }
 
@@ -62,6 +67,12 @@ Respond naturally as if you're streaming live. Keep your response 1-2 sentences,
 
 Your response:`;
 
+      if (this.provider === 'ollama') {
+        const response = await axios.post(`${this.ollamaBaseUrl}/api/generate`, {
+          model: process.env.OLLAMA_MODEL || 'llama3.2', prompt, stream: false
+        }, { timeout: 60000 });
+        return String(response.data?.response || '').trim() || null;
+      }
       const result = await this.model.generateContent(prompt);
       const response = await result.response;
       const text = response.text();
@@ -88,13 +99,13 @@ Your response:`;
 
   getModelInfo(): { provider: string; model: string; configured: boolean } {
     return {
-      provider: 'Google Gemini',
-      model: this.modelName,
-      configured: this.model !== null
+      provider: this.provider === 'ollama' ? 'Ollama' : 'Google Gemini',
+      model: this.provider === 'ollama' ? (process.env.OLLAMA_MODEL || 'llama3.2') : this.modelName,
+      configured: this.isConfigured()
     };
   }
 
   isConfigured(): boolean {
-    return this.model !== null;
+    return this.provider === 'ollama' || this.model !== null;
   }
 }

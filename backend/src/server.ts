@@ -6,6 +6,10 @@ import dotenv from 'dotenv';
 import { TwitchService } from './services/twitch';
 import { YouTubeService } from './services/youtube';
 import { AIService } from './services/ai';
+import { VoiceService } from './services/voice';
+import { TikTokService } from './services/tiktok';
+import { TikFinityService } from './services/tikfinity';
+import { VSeeFaceService } from './services/vseeface';
 
 dotenv.config();
 
@@ -25,6 +29,10 @@ app.use(express.json());
 const twitchService = new TwitchService();
 const youtubeService = new YouTubeService();
 const aiService = new AIService();
+const voiceService = new VoiceService();
+const tikTokService = new TikTokService();
+const tikFinityService = new TikFinityService();
+const vseefaceService = new VSeeFaceService();
 
 const connectedClients: Set<WebSocket> = new Set();
 
@@ -53,6 +61,29 @@ wss.on('connection', (ws: WebSocket) => {
           break;
         case 'connect_youtube':
           await handleYouTubeConnect(data.payload);
+          break;
+        case 'connect_tiktok':
+          await handleTikTokConnect(data.payload);
+          break;
+        case 'disconnect_tiktok':
+          tikTokService.disconnect();
+          broadcastToClients({ type: 'tiktok_disconnected', payload: tikTokService.getStatus() });
+          break;
+        case 'connect_tikfinity':
+          tikFinityService.connect(data.payload?.url);
+          broadcastToClients({ type: 'tikfinity_connecting', payload: tikFinityService.getStatus() });
+          break;
+        case 'disconnect_tikfinity':
+          tikFinityService.disconnect();
+          broadcastToClients({ type: 'tikfinity_disconnected', payload: tikFinityService.getStatus() });
+          break;
+        case 'configure_voice':
+          voiceService.configure(data.payload || {});
+          broadcastToClients({ type: 'voice_settings', payload: voiceService.getSettings() });
+          break;
+        case 'configure_vseeface':
+          vseefaceService.configure(data.payload || {});
+          broadcastToClients({ type: 'vseeface_settings', payload: vseefaceService.getStatus() });
           break;
         case 'disconnect_youtube':
           await handleYouTubeDisconnect();
@@ -154,6 +185,32 @@ async function handleTwitchConnect(payload: any) {
     });
   }
 }
+
+async function handleTikTokConnect(payload: any) {
+  const username = payload?.username || process.env.TIKTOK_USERNAME;
+  if (!username) throw new Error('TikTok username is required');
+  await tikTokService.connect(username);
+  broadcastToClients({ type: 'tiktok_connected', payload: tikTokService.getStatus() });
+}
+
+async function handleLiveEvent(platform: 'tiktok' | 'tikfinity', event: any) {
+  const type = String(event.type || event.event || 'unknown').toLowerCase();
+  const username = event.username || event.user?.uniqueId || event.data?.user?.uniqueId || 'viewer';
+  const message = event.message || event.comment || event.data?.comment;
+  broadcastToClients({ type: 'live_event', payload: { platform, type, username, message, event } });
+  if (type === 'chat' || type === 'comment') {
+    const response = await aiService.generateResponse(message || '', username);
+    if (response) {
+      vseefaceService.expression('Joy', 0.35);
+      const audioPath = await voiceService.synthesize(response);
+      broadcastToClients({ type: 'ai_response', payload: { platform, message: response, audioPath, voice: voiceService.getSettings(), timestamp: new Date() } });
+    }
+  } else if (type === 'gift') vseefaceService.expression('Fun', 1);
+  else if (type === 'follow' || type === 'member') vseefaceService.expression('Joy', 0.7);
+}
+
+tikTokService.onEvent(event => { void handleLiveEvent('tiktok', event); });
+tikFinityService.onEvent(event => { void handleLiveEvent('tikfinity', event); });
 
 async function handleTwitchDisconnect() {
   try {
@@ -292,7 +349,9 @@ app.get('/health', (req: Request, res: Response) => {
     uptime: process.uptime(),
     connections: {
       twitch: twitchService.isConnected(),
-      youtube: youtubeService.isConnected(),
+          youtube: youtubeService.isConnected(),
+          tiktok: tikTokService.isConnected(),
+          tikfinity: tikFinityService.isConnected(),
       clients: connectedClients.size
     },
     gemini: {
@@ -313,11 +372,15 @@ app.get('/status', (req: Request, res: Response) => {
     connections: {
       twitch: twitchService.isConnected(),
       youtube: youtubeService.isConnected(),
+      tiktok: tikTokService.isConnected(),
+      tikfinity: tikFinityService.isConnected(),
       frontendClients: connectedClients.size
     },
     gemini: {
       configured: aiService.isConfigured()
-    }
+    },
+    voice: voiceService.getSettings(),
+    vseeface: vseefaceService.getStatus()
   });
 });
 
@@ -458,5 +521,7 @@ process.on('SIGTERM', () => {
     console.log('HTTP server closed');
     twitchService.disconnect();
     youtubeService.disconnect();
+    tikTokService.disconnect();
+    tikFinityService.disconnect();
   });
 });

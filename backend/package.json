@@ -19,9 +19,11 @@
     "dotenv": "^16.3.1",
     "cors": "^2.8.5",
     "axios": "^1.6.0",
+    "osc": "^2.4.5",
     "@google/generative-ai": "^0.21.0",
     "googleapis": "^128.0.0",
-    "body-parser": "^1.20.2"
+    "body-parser": "^1.20.2",
+    "tiktok-live-connector": "2.1.1-beta1"
   },
   "devDependencies": {
     "nodemon": "^3.0.1",
