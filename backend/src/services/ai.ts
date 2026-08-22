@@ -48,8 +48,10 @@ export class AIService {
     }
 
     try {
-      // Respond to 30% of messages to avoid spam
-      const shouldRespond = Math.random() > 0.7;
+      // Default to every valid comment for a live companion. Broadcasters can
+      // lower AI_RESPONSE_RATE (for example 0.3) when the chat is very busy.
+      const responseRate = Math.max(0, Math.min(1, Number(process.env.AI_RESPONSE_RATE ?? '1')));
+      const shouldRespond = Math.random() < responseRate;
       
       if (!shouldRespond) {
         return null;
