@@ -509,6 +509,24 @@ async function initializeServices() {
   else {
     console.log('ℹ️ YouTube is not configured; skipping YouTube connection.');
   }
+
+  if (process.env.TIKTOK_AUTO_CONNECT === 'true' && configured(process.env.TIKTOK_USERNAME)) {
+    try {
+      await tikTokService.connect(process.env.TIKTOK_USERNAME);
+      console.log(`✅ Connected to TikTok LIVE as @${process.env.TIKTOK_USERNAME}`);
+    } catch (error) {
+      console.error('❌ TikTok auto-connect failed:', error instanceof Error ? error.message : error);
+    }
+  } else {
+    console.log('ℹ️ Direct TikTok connection is disabled. Set TIKTOK_AUTO_CONNECT=true and TIKTOK_USERNAME to enable it.');
+  }
+
+  if (process.env.TIKFINITY_AUTO_CONNECT === 'true') {
+    tikFinityService.connect();
+    console.log(`🔌 Connecting to TikFinity at ${process.env.TIKFINITY_WS_URL || 'ws://127.0.0.1:21213'}`);
+  } else {
+    console.log('ℹ️ TikFinity connection is disabled. Set TIKFINITY_AUTO_CONNECT=true to enable it.');
+  }
 }
 
 server.listen(PORT, async () => {
