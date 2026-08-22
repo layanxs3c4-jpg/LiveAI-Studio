@@ -67,6 +67,7 @@ import {
   StreamHighlight,
 } from "@/lib/types";
 import { useSpeechSynthesis, VoiceSettings } from "@/hooks/use-speech-synthesis";
+import { backendService } from "@/lib/backend-service";
 import { Robot, ChatCircle, Lightning, Question, Link as LinkIcon, GearSix, Broadcast, ChartLine, Terminal, ListChecks, Smiley, Key, Eye, SpeakerHigh, Info, Trophy, MagnifyingGlass, House, PlugsConnected, Headset, Target, GameController, Sparkle, Rocket } from "@phosphor-icons/react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -168,6 +169,39 @@ function App() {
   const currentVoiceSettings = voiceSettings || defaultVoiceSettings;
 
   const { speak, stop, speechState, availableVoices, isSupported } = useSpeechSynthesis(currentVoiceSettings);
+
+  // Real live events arrive from the Node backend. The imported UI previously only
+  // spoke for simulated chat, so a TikTok response could reach the browser silently.
+  useEffect(() => {
+    const onResponse = async (payload: { message?: string; platform?: string }) => {
+      if (!payload?.message) return;
+      const response: ChatMessage = {
+        id: `live-ai-${Date.now()}`,
+        content: payload.message,
+        sender: "ai",
+        timestamp: new Date(),
+        platform: "simulator",
+        votes: { up: 0, down: 0 },
+      };
+      setMessages(current => [...(current || []), response]);
+      setCurrentSpeechText(payload.message);
+      setAvatarEmotion("excited");
+      setAvatarSpeaking(true);
+      try {
+        await speak(payload.message, setAvatarCurrentPhoneme);
+      } finally {
+        setAvatarSpeaking(false);
+        setCurrentSpeechText("");
+        setAvatarEmotion("neutral");
+      }
+    };
+
+    backendService.on("ai_response", onResponse);
+    if (!backendService.isConnected()) {
+      backendService.connect().catch(error => console.error("Live event bridge failed:", error));
+    }
+    return () => backendService.off("ai_response", onResponse);
+  }, [speak, setMessages]);
 
   useEffect(() => {
     if ((liveMessages || []).length > 0) {
