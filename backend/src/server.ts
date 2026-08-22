@@ -36,6 +36,11 @@ const vseefaceService = new VSeeFaceService();
 
 const connectedClients: Set<WebSocket> = new Set();
 
+/** .env.example values must never trigger real platform connections. */
+function configured(value: string | undefined): value is string {
+  return Boolean(value && value.trim() && !/^(your_|change_this_|replace_me)/i.test(value.trim()));
+}
+
 wss.on('connection', (ws: WebSocket) => {
   console.log('Frontend client connected');
   connectedClients.add(ws);
@@ -387,7 +392,7 @@ app.get('/status', (req: Request, res: Response) => {
 async function initializeServices() {
   console.log('🔧 Initializing services...');
   
-  if (process.env.TWITCH_ACCESS_TOKEN && process.env.TWITCH_CLIENT_ID && process.env.TWITCH_CHANNEL) {
+  if (configured(process.env.TWITCH_ACCESS_TOKEN) && configured(process.env.TWITCH_CLIENT_ID) && configured(process.env.TWITCH_CHANNEL)) {
     try {
       console.log(`📺 Auto-connecting to Twitch channel: ${process.env.TWITCH_CHANNEL}`);
       
@@ -463,7 +468,7 @@ async function initializeServices() {
     console.log('   Add TWITCH_ACCESS_TOKEN, TWITCH_CLIENT_ID, and TWITCH_CHANNEL to enable');
   }
   
-  if (process.env.YOUTUBE_API_KEY && process.env.YOUTUBE_LIVE_CHAT_ID) {
+  if (configured(process.env.YOUTUBE_API_KEY) && configured(process.env.YOUTUBE_LIVE_CHAT_ID)) {
     try {
       console.log(`📺 Auto-connecting to YouTube...`);
       await youtubeService.connect(process.env.YOUTUBE_LIVE_CHAT_ID, process.env.YOUTUBE_API_KEY);
@@ -500,6 +505,9 @@ async function initializeServices() {
     } catch (error) {
       console.error('❌ YouTube auto-connect failed:', error);
     }
+  }
+  else {
+    console.log('ℹ️ YouTube is not configured; skipping YouTube connection.');
   }
 }
 
