@@ -70,9 +70,10 @@ Respond naturally as if you're streaming live. Keep your response 1-2 sentences,
 Your response:`;
 
       if (this.provider === 'ollama') {
+        const timeout = Math.max(30000, Number(process.env.OLLAMA_TIMEOUT_MS || '180000'));
         const response = await axios.post(`${this.ollamaBaseUrl}/api/generate`, {
           model: process.env.OLLAMA_MODEL || 'llama3.2', prompt, stream: false
-        }, { timeout: 60000 });
+        }, { timeout });
         return String(response.data?.response || '').trim() || null;
       }
       const result = await this.model.generateContent(prompt);
