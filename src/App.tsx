@@ -173,7 +173,7 @@ function App() {
   // Real live events arrive from the Node backend. The imported UI previously only
   // spoke for simulated chat, so a TikTok response could reach the browser silently.
   useEffect(() => {
-    const onResponse = async (payload: { message?: string; platform?: string }) => {
+    const onResponse = async (payload: { message?: string; platform?: string; audioUrl?: string | null }) => {
       if (!payload?.message) return;
       const response: ChatMessage = {
         id: `live-ai-${Date.now()}`,
@@ -188,7 +188,13 @@ function App() {
       setAvatarEmotion("excited");
       setAvatarSpeaking(true);
       try {
-        await speak(payload.message, setAvatarCurrentPhoneme);
+        if (payload.audioUrl) {
+          const audio = new Audio(payload.audioUrl);
+          await audio.play();
+          await new Promise<void>(resolve => { audio.onended = () => resolve(); audio.onerror = () => resolve(); });
+        } else {
+          await speak(payload.message, setAvatarCurrentPhoneme);
+        }
       } finally {
         setAvatarSpeaking(false);
         setCurrentSpeechText("");

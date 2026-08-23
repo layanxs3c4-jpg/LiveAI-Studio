@@ -10,6 +10,7 @@ import { VoiceService } from './services/voice';
 import { TikTokService } from './services/tiktok';
 import { TikFinityService } from './services/tikfinity';
 import { VSeeFaceService } from './services/vseeface';
+import path from 'path';
 
 dotenv.config();
 
@@ -25,6 +26,8 @@ app.use(cors({
   credentials: true
 }));
 app.use(express.json());
+const AUDIO_DIRECTORY = path.join(process.cwd(), 'runtime', 'audio');
+app.use('/audio', express.static(AUDIO_DIRECTORY));
 
 const twitchService = new TwitchService();
 const youtubeService = new YouTubeService();
@@ -208,7 +211,8 @@ async function handleLiveEvent(platform: 'tiktok' | 'tikfinity', event: any) {
     if (response) {
       vseefaceService.expression('Joy', 0.35);
       const audioPath = await voiceService.synthesize(response);
-      broadcastToClients({ type: 'ai_response', payload: { platform, message: response, audioPath, voice: voiceService.getSettings(), timestamp: new Date() } });
+      const audioUrl = audioPath ? `http://127.0.0.1:${PORT}/audio/${path.basename(audioPath)}` : null;
+      broadcastToClients({ type: 'ai_response', payload: { platform, message: response, audioUrl, voice: voiceService.getSettings(), timestamp: new Date() } });
     }
   } else if (type === 'gift') vseefaceService.expression('Fun', 1);
   else if (type === 'follow' || type === 'member') vseefaceService.expression('Joy', 0.7);

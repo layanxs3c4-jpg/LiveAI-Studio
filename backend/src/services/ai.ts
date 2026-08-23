@@ -72,7 +72,11 @@ Your response:`;
       if (this.provider === 'ollama') {
         const timeout = Math.max(30000, Number(process.env.OLLAMA_TIMEOUT_MS || '180000'));
         const response = await axios.post(`${this.ollamaBaseUrl}/api/generate`, {
-          model: process.env.OLLAMA_MODEL || 'llama3.2', prompt, stream: false
+          model: process.env.OLLAMA_MODEL || 'llama3.2',
+          prompt,
+          stream: false,
+          keep_alive: '10m',
+          options: { num_predict: 80, temperature: 0.8 }
         }, { timeout });
         return String(response.data?.response || '').trim() || null;
       }

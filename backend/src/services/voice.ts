@@ -1,7 +1,7 @@
 import { spawn } from 'child_process';
-import { mkdtemp, rm, writeFile } from 'fs/promises';
-import { tmpdir } from 'os';
+import { mkdir } from 'fs/promises';
 import { join } from 'path';
+import { randomUUID } from 'crypto';
 
 export type VoiceSettings = {
   provider: 'browser' | 'piper';
@@ -12,6 +12,7 @@ export type VoiceSettings = {
 /** Runs Piper locally. Browser remains a safe default for the existing web UI. */
 export class VoiceService {
   private settings: VoiceSettings;
+  private readonly audioDirectory = join(process.cwd(), 'runtime', 'audio');
 
   constructor() {
     this.settings = {
@@ -31,10 +32,8 @@ export class VoiceService {
   async synthesize(text: string): Promise<string | null> {
     if (this.settings.provider !== 'piper') return null;
     if (!this.settings.piperExecutable || !this.settings.piperModel) throw new Error('Piper executable and model paths are required');
-    const dir = await mkdtemp(join(tmpdir(), 'liveai-piper-'));
-    const input = join(dir, 'speech.txt');
-    const output = join(dir, 'speech.wav');
-    await writeFile(input, text, 'utf8');
+    await mkdir(this.audioDirectory, { recursive: true });
+    const output = join(this.audioDirectory, `piper-${Date.now()}-${randomUUID()}.wav`);
     await new Promise<void>((resolve, reject) => {
       const child = spawn(this.settings.piperExecutable!, ['--model', this.settings.piperModel!, '--output_file', output], { stdio: ['pipe', 'ignore', 'pipe'] });
       child.stdin.write(text);
@@ -44,9 +43,7 @@ export class VoiceService {
       child.once('error', reject);
       child.once('close', code => code === 0 ? resolve() : reject(new Error(error || `Piper exited with code ${code}`)));
     });
-    // The caller can serve or play this local WAV. Cleanup is deliberately delayed by the caller.
+    // The backend exposes runtime/audio under /audio so the browser can play it.
     return output;
   }
-
-  async cleanup(file: string) { await rm(join(file, '..'), { recursive: true, force: true }); }
 }
